@@ -23,10 +23,8 @@ extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND, UINT, WPARAM,
 State g;
 fs::path root, recordings;
 #ifdef TEST
-std::string rtmp_url = "rtmp://127.0.0.1:19351/live/obs";
 static const wchar_t* APP_ID = L"local_obs_stream_test";
 #else
-std::string rtmp_url = "rtmp://127.0.0.1:1935/live/obs";
 static const wchar_t* APP_ID = L"local_obs_stream";
 #endif
 
@@ -80,9 +78,20 @@ std::map<std::string, std::string> read_config() {
     return config;
 }
 
-static void load_split_size() {
-    int mb = atoi(read_config()["split_mb"].c_str());
+static bool valid_port(int port) { return port >= 1 && port <= 65535; }
+
+// 只允许不需要转义的字符，否则 OBS 和这里对推流码的理解可能不同
+static bool valid_key(const std::string& key) {
+    return !key.empty() && std::all_of(key.begin(), key.end(), [](unsigned char c) { return c < 128 && (isalnum(c) || c == '_' || c == '-'); });
+}
+
+static void load_settings() {
+    auto config = read_config();
+    int mb = atoi(config["split_mb"].c_str());
     if (mb) g.split_size = std::clamp(mb, 1, 3999) * MB;
+    int port = atoi(config["rtmp_port"].c_str());
+    if (valid_port(port)) g.rtmp_port = port;
+    if (valid_key(config["stream_key"])) g.stream_key = config["stream_key"];
 }
 
 // 修改 config.ini 里的一项，其他内容保持原样
@@ -354,6 +363,51 @@ static void row(const char* name, const std::string& value) {
     ImGui::TextUnformatted(value.empty() ? "—" : value.c_str());
 }
 
+static void port_row() {
+    static int port = 0;
+    ImGui::TableNextRow();
+    ImGui::TableNextColumn();
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextColored(GRAY, "推流端口");
+    ImGui::TableNextColumn();
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 5);
+    ImGui::InputInt("##port", &port, 0);
+    if (ImGui::IsItemDeactivatedAfterEdit() && valid_port(port) && port != g.rtmp_port) {
+        g.rtmp_port = port;
+        g.rtmp_changed = true;
+        write_config("rtmp_port", std::to_string(port));
+    }
+    if (!ImGui::IsItemActive()) port = g.rtmp_port;
+    ImGui::SameLine();
+    ImGui::TextColored(GRAY, "OBS 服务器填 rtmp://127.0.0.1:%d/live", g.rtmp_port.load());
+}
+
+// 调用时已经锁住 g.mutex
+static void key_row() {
+    static char key[65];
+    static bool invalid = false;
+    ImGui::TableNextRow();
+    ImGui::TableNextColumn();
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextColored(GRAY, "推流码");
+    ImGui::TableNextColumn();
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12);
+    ImGui::InputText("##key", key, sizeof key);
+    if (ImGui::IsItemDeactivatedAfterEdit()) {
+        invalid = !valid_key(key);
+        if (!invalid && key != g.stream_key) {
+            g.stream_key = key;
+            g.rtmp_changed = true;
+            write_config("stream_key", key);
+        }
+    }
+    if (!ImGui::IsItemActive()) strcpy_s(key, g.stream_key.substr(0, sizeof key - 1).c_str());
+    if (invalid) {
+        ImGui::SameLine();
+        ImGui::TextColored(RED, "只能用字母、数字、- 和 _");
+    }
+}
+
 static void split_size_row() {
     static int mb = 0;
     ImGui::TableNextRow();
@@ -440,6 +494,8 @@ static void draw_monitor() {
         row("码率", live ? format("视频 %.0f kbps    音频 %.0f kbps", video_kbps, audio_kbps) : "");
         row("当前文件", live ? format("%.2f / %.2f GB", g.file_bytes / 1073741824.0, g.split_size / 1073741824.0) : "");
         split_size_row();
+        port_row();
+        key_row();
         ImGui::EndTable();
     }
 
@@ -581,7 +637,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     ImGui_ImplWin32_Init(window);
 
     log("已在后台启动");
-    load_split_size();
+    load_settings();
     recorder = std::thread(record_thread);
     uploader = std::thread(upload_thread);
     tray(NIM_ADD);

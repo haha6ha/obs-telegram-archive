@@ -52,6 +52,8 @@ After changing the settings, exit the program (right-click the tray icon → 退
 - Server: `rtmp://127.0.0.1:1935/live`
 - Stream key: `obs`
 
+You can change the port and the stream key in the monitor window (推流端口 and 推流码), then enter the same values in OBS. The key may contain letters, digits, `-` and `_`. Changes made while streaming apply from the next stream. A stream with the wrong key is rejected.
+
 Use an H.264 encoder with a keyframe interval of 2 seconds. The archive has exactly the quality of the stream (Settings → Output → Streaming).
 
 OBS streams to one address by default, so streaming here means not streaming to Twitch and so on. To do both, you need a multi-output plugin.
@@ -76,6 +78,8 @@ Do not exit or let the PC sleep before uploads finish. An interrupted upload sta
 | | 码率 | Measured video and audio bitrate |
 | | 当前文件 | Size of the current file |
 | | 切分大小 | Size in MB at which a new file starts (editable) |
+| | 推流端口 | Port for OBS (editable); the server address for OBS is shown next to it |
+| | 推流码 | Stream key (editable) |
 | 上传 Upload | 发布到 | Where files are uploaded: paste a channel or topic link, `@username`, or `me` for Saved Messages. 打开 opens it |
 | | 文件 | File being uploaded |
 | | 进度 | Amount sent, speed and time left (剩余) |
@@ -105,7 +109,7 @@ It switches after the mouse has stayed on a monitor for about 0.2 seconds. The s
 
 | Problem | What to do |
 |---|---|
-| OBS cannot connect to the server | Start `obs-archive.exe` first and make sure it shows “等待 OBS 推流” (waiting for OBS) |
+| OBS cannot connect to the server | Start `obs-archive.exe` first and make sure it shows “等待 OBS 推流” (waiting for OBS), and check that the port and stream key in OBS match the window |
 | The log shows `Chat not found` | Check `chat`, and that your account is a member of the channel or group |
 | Finished files are not uploaded | Look for errors in the log, and check whether a player has the file in `recordings` open |
 | The log says a file was skipped because it is too large | It is over the limit for your account. Split it yourself |

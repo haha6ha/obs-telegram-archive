@@ -12,6 +12,11 @@ namespace fs = std::filesystem;
 
 inline constexpr int64_t MB = 1024 * 1024;
 inline constexpr int DEFAULT_SPLIT_MB = 3950;  // config.ini 没有填 split_mb 时使用
+#ifdef TEST
+inline constexpr int DEFAULT_PORT = 19351;
+#else
+inline constexpr int DEFAULT_PORT = 1935;
+#endif
 inline constexpr int SHOT_SECONDS = 60;                      // 拼图里每隔多久一张截图
 inline constexpr int PHOTO_SIZE = 2560;                      // Telegram 图片的最长边，更大的会被压缩
 
@@ -27,10 +32,13 @@ struct State {
     std::atomic<int64_t> split_size{DEFAULT_SPLIT_MB * MB};  // 录到这么大就换下一个文件
     std::atomic<int> max_mb{4000};  // Telegram 单文件上限，登录后按账号确定
     std::atomic<bool> chat_changed{false};  // 窗口里改了上传位置
+    std::atomic<int> rtmp_port{DEFAULT_PORT};
+    std::atomic<bool> rtmp_changed{false};  // 窗口里改了端口或推流码
     std::atomic<int> waiting{0};
     std::atomic<Login> login{Login::none};
 
     std::mutex mutex;  // 保护下面的内容
+    std::string stream_key = "obs";
     std::string record_status = "启动中";
     std::string codec, resolution;  // 没有推流时为空
     std::string upload_status = "启动中";
@@ -43,7 +51,6 @@ struct State {
 
 extern State g;
 extern fs::path root, recordings;
-extern std::string rtmp_url;
 
 void log(const std::string& message);
 double now_seconds();

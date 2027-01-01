@@ -1,6 +1,10 @@
 // 接收 OBS 推流，不重新编码，按大小切分存成 mp4
 #include "app.h"
 
+#include <winsock2.h>
+#include <ws2tcpip.h>
+
+#include <cstring>
 #include <ctime>
 #include <thread>
 
@@ -143,18 +147,64 @@ static void record(AVFormatContext* input) {
         log("推流中断：" + error_text(result));
 }
 
+// FFmpeg 监听时会和其他程序共用端口而不报错，所以先自己检查
+static bool port_free(int port) {
+    SOCKET s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    sockaddr_in address{};
+    address.sin_family = AF_INET;
+    address.sin_port = htons((u_short)port);
+    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    bool ok = bind(s, reinterpret_cast<sockaddr*>(&address), sizeof address) == 0;
+    closesocket(s);
+    return ok;
+}
+
+static std::atomic<bool> listening{false}, wrong_key{false};
+
 void record_thread() {
-    av_log_set_level(AV_LOG_QUIET);
+    // 推流码不对时 FFmpeg 只发出警告，仍会接收，所以在这里记下来
+    av_log_set_callback([](void*, int, const char* format, va_list) {
+        if (strstr(format, "Unexpected stream")) wrong_key = true;
+    });
+    avformat_network_init();
+    std::string last_error;  // 同样的错误不重复记录
+    auto fail = [&](const std::string& error) {
+        if (error != last_error) log(error);
+        last_error = error;
+        for (int i = 0; i < 10 && !g.quit && !g.rtmp_changed; i++) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    };
     while (!g.quit) {
+        g.rtmp_changed = false;
+        int port = g.rtmp_port;
+        std::string url = "rtmp://127.0.0.1:" + std::to_string(port) + "/live/";
+        {
+            std::lock_guard lock(g.mutex);
+            url += g.stream_key;
+        }
+        if (!port_free(port)) {
+            std::string error = "端口 " + std::to_string(port) + " 不能用，可能被其他程序占用，请换一个";
+            set_status(error);
+            fail(error);
+            continue;
+        }
         set_status("等待 OBS 推流");
+        wrong_key = false;
+        listening = true;
         AVFormatContext* input = avformat_alloc_context();
-        input->interrupt_callback.callback = [](void*) -> int { return g.quit; };
+        input->interrupt_callback.callback = [](void*) -> int { return g.quit || (listening && g.rtmp_changed); };
         AVDictionary* options = nullptr;
         av_dict_set(&options, "listen", "1", 0);
-        int result = avformat_open_input(&input, rtmp_url.c_str(), av_find_input_format("flv"), &options);
+        int result = avformat_open_input(&input, url.c_str(), av_find_input_format("flv"), &options);
         av_dict_free(&options);
+        listening = false;
         if (result >= 0) {
+            if (wrong_key) {
+                avformat_close_input(&input);
+                fail("推流码不对，已拒绝这次推流");
+                continue;
+            }
             if ((result = avformat_find_stream_info(input, nullptr)) >= 0) {
+                last_error.clear();
                 record(input);
                 log("推流结束");
             }
@@ -165,9 +215,6 @@ void record_thread() {
             g.codec.clear();
             g.resolution.clear();
         }
-        if (result < 0 && !g.quit) {
-            log("无法接收推流：" + error_text(result));
-            std::this_thread::sleep_for(std::chrono::seconds(1));
-        }
+        if (result < 0 && !g.quit && !g.rtmp_changed) fail("无法接收推流：" + error_text(result));
     }
 }
