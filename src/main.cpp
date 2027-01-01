@@ -78,6 +78,8 @@ std::map<std::string, std::string> read_config() {
     return config;
 }
 
+static const wchar_t* window_title() { return g.english ? L"OBS Archive" : L"OBS 存档"; }
+
 static bool valid_port(int port) { return port >= 1 && port <= 65535; }
 
 // 只允许不需要转义的字符，否则 OBS 和这里对推流码的理解可能不同
@@ -87,6 +89,9 @@ static bool valid_key(const std::string& key) {
 
 static void load_settings() {
     auto config = read_config();
+    // 没有选过语言时跟随系统
+    const std::string& language = config["language"];
+    g.english = language.empty() ? PRIMARYLANGID(GetUserDefaultUILanguage()) != LANG_CHINESE : language == "en";
     int mb = atoi(config["split_mb"].c_str());
     if (mb) g.split_size = std::clamp(mb, 1, 3999) * MB;
     int port = atoi(config["rtmp_port"].c_str());
@@ -211,7 +216,7 @@ static std::string upload_detail() {
     std::string text = format("%.2f / %.2f GB    %.1f MB/s", sent / gb, total / gb, speed / 1048576);
     if (speed > 0) {
         int left = int((total - sent) / speed);
-        text += format("    剩余 %d:%02d", left / 60, left % 60);
+        text += format("    %s %d:%02d", tr("剩余", "left"), left / 60, left % 60);
     }
     return text;
 }
@@ -241,9 +246,9 @@ static void tray(DWORD action) {
     std::string text;
     {
         std::lock_guard lock(g.mutex);
-        text = "录制：" + g.record_status;
+        text = tr("录制：", "Recording: ") + tr(g.record_status);
         if (!g.codec.empty()) text += format("\n%s  %.0f fps  %.0f kbps", g.resolution.c_str(), fps, video_kbps);
-        text += "\n上传：" + g.upload_status;
+        text += tr("\n上传：", "\nUpload: ") + tr(g.upload_status);
         if (!g.upload_name.empty() && g.upload_total)
             text += format(" %.0f%%", 100.0 * g.upload_sent / g.upload_total);
     }
@@ -255,11 +260,11 @@ static void open(const fs::path& path) { ShellExecuteW(nullptr, L"open", path.c_
 
 static void show_menu() {
     HMENU menu = CreatePopupMenu();
-    AppendMenuW(menu, MF_STRING, 1, L"打开监控窗口");
-    AppendMenuW(menu, MF_STRING, 2, L"打开日志");
-    AppendMenuW(menu, MF_STRING, 3, L"打开录像文件夹");
+    AppendMenuW(menu, MF_STRING, 1, wide(tr("打开监控窗口", "Open window")).c_str());
+    AppendMenuW(menu, MF_STRING, 2, wide(tr("打开日志", "Open log")).c_str());
+    AppendMenuW(menu, MF_STRING, 3, wide(tr("打开录像文件夹", "Open recordings")).c_str());
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(menu, MF_STRING, 4, L"退出");
+    AppendMenuW(menu, MF_STRING, 4, wide(tr("退出", "Exit")).c_str());
     SetMenuDefaultItem(menu, 1, FALSE);
     POINT point;
     GetCursorPos(&point);
@@ -368,9 +373,9 @@ static void port_row() {
     ImGui::TableNextRow();
     ImGui::TableNextColumn();
     ImGui::AlignTextToFramePadding();
-    ImGui::TextColored(GRAY, "推流端口");
+    ImGui::TextColored(GRAY, tr("推流端口", "Stream port"));
     ImGui::TableNextColumn();
-    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 5);
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 4.5f);
     ImGui::InputInt("##port", &port, 0);
     if (ImGui::IsItemDeactivatedAfterEdit() && valid_port(port) && port != g.rtmp_port) {
         g.rtmp_port = port;
@@ -379,7 +384,16 @@ static void port_row() {
     }
     if (!ImGui::IsItemActive()) port = g.rtmp_port;
     ImGui::SameLine();
-    ImGui::TextColored(GRAY, "OBS 服务器填 rtmp://127.0.0.1:%d/live", g.rtmp_port.load());
+    // OBS 里要填的服务器地址，可以选中复制，也可以点按钮
+    static double copied = -10;
+    std::string address = format("rtmp://127.0.0.1:%d/live", g.rtmp_port.load());
+    ImGui::SetNextItemWidth(ImGui::CalcTextSize("rtmp://127.0.0.1:00000/live").x + ImGui::GetStyle().FramePadding.x * 2);
+    ImGui::InputText("##address", address.data(), address.size() + 1, ImGuiInputTextFlags_ReadOnly | ImGuiInputTextFlags_AutoSelectAll);
+    ImGui::SameLine();
+    if (ImGui::Button(now_seconds() - copied < 2 ? tr("已复制###copy", "Copied###copy") : tr("复制地址###copy", "Copy###copy"))) {
+        ImGui::SetClipboardText(address.c_str());
+        copied = now_seconds();
+    }
 }
 
 // 调用时已经锁住 g.mutex
@@ -389,7 +403,7 @@ static void key_row() {
     ImGui::TableNextRow();
     ImGui::TableNextColumn();
     ImGui::AlignTextToFramePadding();
-    ImGui::TextColored(GRAY, "推流码");
+    ImGui::TextColored(GRAY, tr("推流码", "Stream key"));
     ImGui::TableNextColumn();
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12);
     ImGui::InputText("##key", key, sizeof key);
@@ -404,7 +418,7 @@ static void key_row() {
     if (!ImGui::IsItemActive()) strcpy_s(key, g.stream_key.substr(0, sizeof key - 1).c_str());
     if (invalid) {
         ImGui::SameLine();
-        ImGui::TextColored(RED, "只能用字母、数字、- 和 _");
+        ImGui::TextColored(RED, tr("只能用字母、数字、- 和 _", "Only letters, digits, - and _"));
     }
 }
 
@@ -413,14 +427,14 @@ static void split_size_row() {
     ImGui::TableNextRow();
     ImGui::TableNextColumn();
     ImGui::AlignTextToFramePadding();
-    ImGui::TextColored(GRAY, "切分大小");
+    ImGui::TextColored(GRAY, tr("切分大小", "Split size"));
     ImGui::TableNextColumn();
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 5);
     ImGui::InputInt("MB", &mb, 0);
     if (ImGui::IsItemDeactivatedAfterEdit()) set_split_mb(mb);
     if (!ImGui::IsItemActive()) mb = int(g.split_size / MB);
     ImGui::SameLine();
-    ImGui::TextColored(GRAY, "建议 Premium 3950，非 Premium 1950");
+    ImGui::TextColored(GRAY, tr("建议 Premium 3950，非 Premium 1950", "Suggested: 3950 (Premium), 1950 (others)"));
 }
 
 static void chat_row() {
@@ -430,18 +444,18 @@ static void chat_row() {
     ImGui::TableNextRow();
     ImGui::TableNextColumn();
     ImGui::AlignTextToFramePadding();
-    ImGui::TextColored(GRAY, "发布到");
+    ImGui::TextColored(GRAY, tr("发布到", "Upload to"));
     ImGui::TableNextColumn();
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 18);
-    ImGui::InputTextWithHint("##chat", "频道或话题的链接", input, sizeof input);
+    ImGui::InputTextWithHint("##chat", tr("频道或话题的链接", "Channel or topic link"), input, sizeof input);
     if (ImGui::IsItemDeactivatedAfterEdit()) {
         invalid = !set_chat(input);
         link = chat_link();
     }
     if (!ImGui::IsItemActive()) strcpy_s(input, link.c_str());
     ImGui::SameLine();
-    if (link != "me" && ImGui::Button("打开")) open(link);
-    if (invalid) ImGui::TextColored(RED, "链接格式不对，没有修改");
+    if (link != "me" && ImGui::Button(tr("打开", "Open"))) open(link);
+    if (invalid) ImGui::TextColored(RED, tr("链接格式不对，没有修改", "Link not recognised, nothing changed"));
 }
 
 static bool begin_rows(const char* id) {
@@ -458,17 +472,17 @@ static void draw_login(Login login) {
         SecureZeroMemory(input, sizeof input);
         last = login;
     }
-    const char* label = login == Login::phone  ? "手机号（带国家区号，例如 +8613800000000）"
-                        : login == Login::code ? "Telegram 发给你的验证码"
-                                               : "两步验证密码";
-    ImGui::SeparatorText("登录 Telegram");
+    const char* label = login == Login::phone  ? tr("手机号（带国家区号，例如 +8613800000000）", "Phone number with country code, for example +8613800000000")
+                        : login == Login::code ? tr("Telegram 发给你的验证码", "Code sent to you by Telegram")
+                                               : tr("两步验证密码", "Two-step verification password");
+    ImGui::SeparatorText(tr("登录 Telegram", "Log in to Telegram"));
     ImGui::TextUnformatted(label);
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 16);
     bool enter = ImGui::InputText("##login", input, sizeof input,
                                   ImGuiInputTextFlags_EnterReturnsTrue |
                                       (login == Login::password ? ImGuiInputTextFlags_Password : 0));
     ImGui::SameLine();
-    if ((ImGui::Button("确定") || enter) && input[0]) {
+    if ((ImGui::Button(tr("确定", "OK")) || enter) && input[0]) {
         g.login_input = input;
         SecureZeroMemory(input, sizeof input);
     }
@@ -485,14 +499,14 @@ static void draw_monitor() {
     if (Login login = g.login; login != Login::none) draw_login(login);
 
     bool live = !g.codec.empty();
-    ImGui::SeparatorText("录制");
-    ImGui::TextColored(live ? MAGENTA : GRAY, "%s", g.record_status.c_str());
+    ImGui::SeparatorText(tr("录制", "Recording"));
+    ImGui::TextColored(live ? MAGENTA : GRAY, "%s", tr(g.record_status).c_str());
     if (begin_rows("record")) {
-        row("编码格式", g.codec);
-        row("分辨率", g.resolution);
-        row("帧率", live ? format("%.1f fps", fps) : "");
-        row("码率", live ? format("视频 %.0f kbps    音频 %.0f kbps", video_kbps, audio_kbps) : "");
-        row("当前文件", live ? format("%.2f / %.2f GB", g.file_bytes / 1073741824.0, g.split_size / 1073741824.0) : "");
+        row(tr("编码格式", "Codec"), g.codec);
+        row(tr("分辨率", "Resolution"), g.resolution);
+        row(tr("帧率", "Frame rate"), live ? format("%.1f fps", fps) : "");
+        row(tr("码率", "Bitrate"), live ? format(tr("视频 %.0f kbps    音频 %.0f kbps", "video %.0f kbps    audio %.0f kbps"), video_kbps, audio_kbps) : "");
+        row(tr("当前文件", "Current file"), live ? format("%.2f / %.2f GB", g.file_bytes / 1073741824.0, g.split_size / 1073741824.0) : "");
         split_size_row();
         port_row();
         key_row();
@@ -500,20 +514,20 @@ static void draw_monitor() {
     }
 
     bool uploading = !g.upload_name.empty();
-    ImGui::SeparatorText("上传");
-    ImGui::TextColored(uploading ? MAGENTA : GRAY, "%s", g.upload_status.c_str());
+    ImGui::SeparatorText(tr("上传", "Upload"));
+    ImGui::TextColored(uploading ? MAGENTA : GRAY, "%s", tr(g.upload_status).c_str());
     float progress = uploading && g.upload_total ? float(double(g.upload_sent) / g.upload_total) : 0;
     ImGui::ProgressBar(progress, {-1, 0}, uploading ? format("%.1f%%", progress * 100).c_str() : "");
     if (begin_rows("upload")) {
         chat_row();
-        row("文件", g.upload_name);
-        row("进度", uploading ? upload_detail() : "");
-        row("排队", format("%d 个文件", max(g.waiting - (uploading ? 1 : 0), 0)));
+        row(tr("文件", "File"), g.upload_name);
+        row(tr("进度", "Progress"), uploading ? upload_detail() : "");
+        row(tr("排队", "Waiting"), format(tr("%d 个文件", "%d file(s)"), max(g.waiting - (uploading ? 1 : 0), 0)));
         ImGui::EndTable();
     }
 
-    ImGui::SeparatorText("日志");
-    float buttons = ImGui::GetFrameHeightWithSpacing();
+    ImGui::SeparatorText(tr("日志", "Log"));
+    float buttons = ImGui::GetFrameHeightWithSpacing() + ImGui::GetTextLineHeightWithSpacing();
     if (ImGui::BeginChild("logs", {0, -buttons}, ImGuiChildFlags_AlwaysUseWindowPadding)) {
         ImGui::PushTextWrapPos(0);
         for (const std::string& line : g.logs) ImGui::TextUnformatted(line.c_str());
@@ -521,12 +535,21 @@ static void draw_monitor() {
         if (ImGui::GetScrollY() >= ImGui::GetScrollMaxY()) ImGui::SetScrollHereY(1);
     }
     ImGui::EndChild();
-    if (ImGui::Button("打开录像文件夹")) open(recordings);
+    if (ImGui::Button(tr("打开录像文件夹", "Open recordings"))) open(recordings);
     ImGui::SameLine();
-    if (ImGui::Button("打开日志")) open(root / "log.txt");
+    if (ImGui::Button(tr("打开日志", "Open log"))) open(root / "log.txt");
     ImGui::SameLine();
-    ImGui::AlignTextToFramePadding();
-    ImGui::TextColored(GRAY, "关闭窗口后继续在后台运行");
+    if (ImGui::Button(tr("打开配置文件夹", "Open config folder"))) open(root);
+    ImGui::SameLine();
+    if (ImGui::Button("GitHub")) open("https://github.com/haha6ha/obs-telegram-archive");
+    const char* other = tr("English", "中文");
+    ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::CalcTextSize(other).x - ImGui::GetStyle().FramePadding.x * 2);
+    if (ImGui::Button(other)) {
+        g.english = !g.english;
+        write_config("language", g.english ? "en" : "zh");
+        SetWindowTextW(window, window_title());
+    }
+    ImGui::TextColored(GRAY, "%s", tr("关闭窗口后继续在后台运行", "Keeps running in the background when this window is closed"));
     ImGui::End();
 }
 
@@ -551,7 +574,7 @@ static void shut_down() {
     g.quit = true;
     if (recorder.joinable()) recorder.join();
     if (uploader.joinable()) uploader.join();
-    log("已退出");
+    log(tr("已退出", "Exited"));
 }
 
 static LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM w, LPARAM l) {
@@ -596,17 +619,18 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM w, LPARAM l)
 }
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
+    wchar_t exe[MAX_PATH];
+    GetModuleFileNameW(nullptr, exe, MAX_PATH);
+    root = fs::path(exe).parent_path();
+    load_settings();
     CreateMutexW(nullptr, FALSE, APP_ID);
     if (GetLastError() == ERROR_ALREADY_EXISTS) {  // 已经有一个在运行，直接打开它的窗口
         HWND other = FindWindowW(APP_ID, nullptr);
         AllowSetForegroundWindow(ASFW_ANY);
         if (!other || !PostMessageW(other, WM_SHOW, 0, 0))
-            MessageBoxW(nullptr, L"已经在后台运行了，图标在任务栏右下角。", L"OBS 存档", MB_ICONINFORMATION);
+            MessageBoxW(nullptr, wide(tr("已经在后台运行了，图标在任务栏右下角。", "Already running. Its icon is at the right end of the taskbar.")).c_str(), window_title(), MB_ICONINFORMATION);
         return 1;
     }
-    wchar_t exe[MAX_PATH];
-    GetModuleFileNameW(nullptr, exe, MAX_PATH);
-    root = fs::path(exe).parent_path();
     recordings = root / "recordings";
     fs::create_directories(recordings);
     fs::create_directories(root / "telegram");
@@ -625,7 +649,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     window_class.lpszClassName = APP_ID;
     RegisterClassExW(&window_class);
     UINT dpi = GetDpiForSystem();
-    window = CreateWindowExW(0, APP_ID, L"OBS 存档", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT,
+    window = CreateWindowExW(0, APP_ID, window_title(), WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT,
                              MulDiv(640, dpi, 96), MulDiv(800, dpi, 96), nullptr, nullptr, instance, nullptr);
 
     ImGui::CreateContext();
@@ -636,8 +660,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     ImGui::GetIO().Fonts->AddFontFromFileTTF(utf8(fs::path(windows) / "Fonts" / "msyh.ttc").c_str());
     ImGui_ImplWin32_Init(window);
 
-    log("已在后台启动");
-    load_settings();
+    log(tr("已在后台启动", "Started"));
     recorder = std::thread(record_thread);
     uploader = std::thread(upload_thread);
     tray(NIM_ADD);

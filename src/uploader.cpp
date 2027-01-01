@@ -20,7 +20,7 @@ using std::runtime_error;
 
 struct Quit {};
 
-static void set_status(const std::string& text) {
+static void set_status(const Text& text) {
     std::lock_guard lock(g.mutex);
     g.upload_status = text;
 }
@@ -37,7 +37,7 @@ static void wait(int seconds) {
 static std::map<std::string, std::string> load_config() {
     auto config = read_config();
     if (config["api_id"].empty() || config["api_hash"].empty())
-        throw runtime_error("请先在 config.ini 里填写 api_id 和 api_hash");
+        throw runtime_error(tr("请先在 config.ini 里填写 api_id 和 api_hash", "fill in api_id and api_hash in config.ini first"));
     return config;
 }
 
@@ -63,7 +63,7 @@ public:
 
     void change_chat() {
         config = load_config();
-        log("上传位置已改为 " + find_chat());
+        log(tr("上传位置已改为 ", "Now uploading to ") + find_chat());
     }
 
 private:
@@ -85,7 +85,7 @@ private:
     void step() {
         process(manager.receive(0.2));
         if (g.quit) throw Quit();
-        if (closed) throw runtime_error("Telegram 连接已关闭");
+        if (closed) throw runtime_error(tr("Telegram 连接已关闭", "Telegram connection closed"));
     }
 
     void process(td::ClientManager::Response response) {
@@ -114,7 +114,7 @@ private:
     // 发送中的消息被人删掉时不会再有成功或失败的通知
     void on_update(api::updateDeleteMessages& update) {
         for (int64_t id : update.message_ids_)
-            if (sending.count(id) && !sent.count(id)) send_error = "发送中的消息被删除";
+            if (sending.count(id) && !sent.count(id)) send_error = tr("发送中的消息被删除", "the message was deleted while sending");
     }
 
     void login();
@@ -144,7 +144,7 @@ std::string Telegram::ask(Login what) {
         g.login_input.clear();
         g.login = what;
     }
-    set_status("需要登录 Telegram");
+    set_status({"需要登录 Telegram", "Telegram login needed"});
     while (true) {
         step();
         std::lock_guard lock(g.mutex);
@@ -156,7 +156,7 @@ std::string Telegram::ask(Login what) {
 }
 
 void Telegram::login() {
-    set_status("正在连接 Telegram");
+    set_status({"正在连接 Telegram", "Connecting to Telegram"});
     call(make_object<api::getOption>("version"));  // 第一个请求会启动客户端
     while (true) {
         while (!authorization) step();
@@ -189,13 +189,13 @@ void Telegram::login() {
                 break;
             case api::authorizationStateReady::ID:
                 find_chat();
-                log("已登录 Telegram");
+                log(tr("已登录 Telegram", "Logged in to Telegram"));
                 return;
             case api::authorizationStateLoggingOut::ID:
             case api::authorizationStateClosing::ID:
                 break;
             default:
-                throw runtime_error("Telegram 要求的登录方式不支持");
+                throw runtime_error(tr("Telegram 要求的登录方式不支持", "Telegram asked for a login method that is not supported"));
             }
         } catch (const runtime_error& e) {
             bool asking = state->get_id() == api::authorizationStateWaitPhoneNumber::ID ||
@@ -217,7 +217,7 @@ std::string Telegram::find_chat() {
     g.max_mb = me->is_premium_ ? 4000 : 2000;
     if (g.split_size >= g.max_mb * MB) {
         set_split_mb(g.max_mb - 50);
-        log("当前账号单个文件最大 " + std::to_string(g.max_mb) + " MB，切分大小已改为 " + std::to_string(g.max_mb - 50) + " MB");
+        log(tr("当前账号单个文件最大 ", "File size limit of this account: ") + std::to_string(g.max_mb) + tr(" MB，切分大小已改为 ", " MB. Split size changed to ") + std::to_string(g.max_mb - 50) + " MB");
     }
     const std::string& name = config["chat"];
     api::object_ptr<api::chat> found;
@@ -262,7 +262,7 @@ struct UploadScope {
         g.upload_total = size;
         std::lock_guard lock(g.mutex);
         g.upload_name = name;
-        g.upload_status = "正在生成拼图";
+        g.upload_status = {"正在生成拼图", "Making the contact sheet"};
     }
     ~UploadScope() {
         std::error_code ignored;
@@ -280,7 +280,7 @@ static api::object_ptr<api::InputFile> local_file(const fs::path& path) {
 void Telegram::upload(const fs::path& path) {
     std::string name = utf8(path.filename()), key = file_key(path);
     int64_t size = fs::file_size(path);
-    log("开始上传 " + name + "（" + gigabytes(size) + "）");
+    log(tr("开始上传 ", "Uploading ") + name + " (" + gigabytes(size) + ")");
     UploadScope scope(name, size);
 
     VideoInfo info = make_thumbnail(path, scope.thumbnail);
@@ -289,7 +289,7 @@ void Telegram::upload(const fs::path& path) {
         make_sheet(path, scope.sheet, info);
     } catch (const std::exception& e) {
         has_sheet = false;
-        log(name + " 拼图失败，只上传视频：" + e.what());
+        log(name + tr(" 拼图失败，只上传视频：", ": contact sheet failed, uploading only the video: ") + e.what());
     }
 
     // 视频和拼图作为一组消息发出
@@ -315,17 +315,17 @@ void Telegram::upload(const fs::path& path) {
     send_error.clear();
     {
         std::lock_guard lock(g.mutex);
-        g.upload_status = "正在上传";
+        g.upload_status = {"正在上传", "Uploading"};
         g.upload_start = now_seconds();
     }
     auto pending = call(make_object<api::sendMessageAlbum>(chat, topic_id(), nullptr, nullptr, std::move(album)));
     std::vector<int64_t> ids;
     for (auto& message : pending->messages_) {
-        if (!message) throw runtime_error("Telegram 没有接受这组消息");
+        if (!message) throw runtime_error(tr("Telegram 没有接受这组消息", "Telegram did not accept the messages"));
         ids.push_back(message->id_);
     }
     if (ids.empty() || pending->messages_[0]->content_->get_id() != api::messageVideo::ID)
-        throw runtime_error("Telegram 没有把文件识别为视频");
+        throw runtime_error(tr("Telegram 没有把文件识别为视频", "Telegram did not recognise the file as a video"));
     sending = {ids.begin(), ids.end()};
     uploading_file = static_cast<api::messageVideo&>(*pending->messages_[0]->content_).video_->video_->id_;
     while (send_error.empty() && !std::all_of(ids.begin(), ids.end(), [this](int64_t id) { return sent.count(id); }))
@@ -340,7 +340,7 @@ void Telegram::upload(const fs::path& path) {
 
     // 重新从服务器读取视频那条消息，大小一致才删除本地文件
     int64_t id = sent[ids[0]]->id_, remote_size = -1;
-    set_status("正在核对");
+    set_status({"正在核对", "Checking"});
     try {
         std::vector<api::object_ptr<api::message>> found;
         if (topic)
@@ -351,17 +351,17 @@ void Telegram::upload(const fs::path& path) {
             if (message && message->id_ == id && message->content_->get_id() == api::messageVideo::ID)
                 remote_size = static_cast<api::messageVideo&>(*message->content_).video_->video_->size_;
     } catch (const runtime_error& e) {
-        log("核对时出错：" + std::string(e.what()));
+        log(tr("核对时出错：", "Error while checking: ") + std::string(e.what()));
     }
     if (remote_size != size) {
-        log(name + " 已上传，但核对不一致，保留本地文件，请手动检查");
+        log(name + tr(" 已上传，但核对不一致，保留本地文件，请手动检查", " was uploaded, but the size does not match. The local file was kept, please check it"));
         return;
     }
     std::error_code error;
     if (fs::remove(path, error))
-        log("上传完成，已删除本地文件 " + name);
+        log(tr("上传完成，已删除本地文件 ", "Upload finished, local file deleted: ") + name);
     else
-        log(name + " 上传完成，但无法删除，请手动删除");
+        log(name + tr(" 上传完成，但无法删除，请手动删除", " was uploaded but could not be deleted, please delete it yourself"));
 }
 
 // 录制程序打开着的文件不允许删除，借此判断是否仍在录制
@@ -387,7 +387,7 @@ static std::vector<fs::path> pending_files() {
         const fs::path& path = entry.path();
         if (path.extension() != ".mp4" || is_being_written(path) || done.count(file_key(path))) continue;
         if (int64_t(fs::file_size(path)) > g.max_mb * MB) {
-            if (too_big.insert(path).second) log("跳过 " + utf8(path.filename()) + "：超过 " + std::to_string(g.max_mb) + " MB");
+            if (too_big.insert(path).second) log(tr("跳过 ", "Skipped ") + utf8(path.filename()) + tr("：超过 ", ": larger than ") + std::to_string(g.max_mb) + " MB");
             continue;
         }
         files.push_back(path);
@@ -409,21 +409,21 @@ void upload_thread() {
                     auto files = pending_files();
                     g.waiting = int(files.size());
                     if (files.empty()) {
-                        set_status("没有待上传的文件");
+                        set_status({"没有待上传的文件", "Nothing to upload"});
                         telegram.poll(1);
                         continue;
                     }
                     try {
                         telegram.upload(files[0]);
                     } catch (const std::exception& e) {
-                        log(utf8(files[0].filename()) + " 上传失败，稍后重试：" + e.what());
-                        set_status("上传失败，10 秒后重试");
+                        log(utf8(files[0].filename()) + tr(" 上传失败，稍后重试：", ": upload failed, trying again later: ") + e.what());
+                        set_status({"上传失败，10 秒后重试", "Upload failed, trying again in 10 seconds"});
                         wait(10);
                     }
                 }
             } catch (const std::exception& e) {
-                log(std::string("上传程序出错，1 分钟后重试：") + e.what());
-                set_status(std::string("出错：") + e.what());
+                log(std::string(tr("上传程序出错，1 分钟后重试：", "Upload error, trying again in 1 minute: ")) + e.what());
+                set_status({std::string("出错：") + e.what(), std::string("Error: ") + e.what()});
                 g.login = Login::none;
                 wait(60);
             }

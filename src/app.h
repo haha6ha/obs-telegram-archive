@@ -23,7 +23,13 @@ inline constexpr int PHOTO_SIZE = 2560;                      // Telegram 图片�
 // Telegram 登录进行到哪一步，决定窗口里显示哪个输入框
 enum class Login { none, phone, code, password };
 
+// 两种语言都存着，切换语言时能立刻换过来
+struct Text {
+    std::string zh, en;
+};
+
 struct State {
+    std::atomic<bool> english{false};  // 界面语言
     std::atomic<bool> quit{false};
 
     // 推流累计值，用来算实际帧率和码率
@@ -39,9 +45,9 @@ struct State {
 
     std::mutex mutex;  // 保护下面的内容
     std::string stream_key = "obs";
-    std::string record_status = "启动中";
+    Text record_status{"启动中", "Starting"};
     std::string codec, resolution;  // 没有推流时为空
-    std::string upload_status = "启动中";
+    Text upload_status{"启动中", "Starting"};
     std::string upload_name;  // 没有在上传时为空
     double upload_start = 0;
     std::string login_error;
@@ -51,6 +57,10 @@ struct State {
 
 extern State g;
 extern fs::path root, recordings;
+
+// 按界面语言选择文字
+inline const char* tr(const char* zh, const char* en) { return g.english ? en : zh; }
+inline const std::string& tr(const Text& text) { return g.english ? text.en : text.zh; }
 
 void log(const std::string& message);
 double now_seconds();

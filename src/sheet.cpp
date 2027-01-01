@@ -25,15 +25,15 @@ static void check(bool ok, const char* message) {
 class Video {
 public:
     explicit Video(const fs::path& path) {
-        check(avformat_open_input(&format, utf8(path).c_str(), nullptr, nullptr) >= 0, "无法打开视频");
-        check(avformat_find_stream_info(format, nullptr) >= 0, "无法读取视频信息");
+        check(avformat_open_input(&format, utf8(path).c_str(), nullptr, nullptr) >= 0, tr("无法打开视频", "cannot open the video"));
+        check(avformat_find_stream_info(format, nullptr) >= 0, tr("无法读取视频信息", "cannot read the video information"));
         const AVCodec* codec = nullptr;
         index = av_find_best_stream(format, AVMEDIA_TYPE_VIDEO, -1, -1, &codec, 0);
-        check(index >= 0 && codec, "没有可解码的视频");
+        check(index >= 0 && codec, tr("没有可解码的视频", "no video that can be decoded"));
         decoder = avcodec_alloc_context3(codec);
         avcodec_parameters_to_context(decoder, format->streams[index]->codecpar);
         decoder->thread_count = 2;
-        check(avcodec_open2(decoder, codec, nullptr) >= 0, "无法打开解码器");
+        check(avcodec_open2(decoder, codec, nullptr) >= 0, tr("无法打开解码器", "cannot open the decoder"));
         scaler->flags = SWS_LANCZOS;
     }
     ~Video() {
@@ -51,7 +51,7 @@ public:
 
     // 把 seconds 处（之前最近的关键帧）的画面缩放后写进 32 位图像
     void draw(int seconds, uint8_t* pixels, int stride, int w, int h) {
-        check(av_seek_frame(format, -1, seconds * int64_t(AV_TIME_BASE), AVSEEK_FLAG_BACKWARD) >= 0, "无法定位画面");
+        check(av_seek_frame(format, -1, seconds * int64_t(AV_TIME_BASE), AVSEEK_FLAG_BACKWARD) >= 0, tr("无法定位画面", "cannot seek in the video"));
         avcodec_flush_buffers(decoder);
         read_frame();
         AVFrame* target = av_frame_alloc();
@@ -62,7 +62,7 @@ public:
         for (int y = 0; ok && y < h; y++) memcpy(pixels + y * stride, target->data[0] + y * target->linesize[0], w * 4);
         av_frame_free(&target);
         av_frame_unref(frame);
-        check(ok, "无法缩放画面");
+        check(ok, tr("无法缩放画面", "cannot scale the picture"));
     }
 
 private:
@@ -70,7 +70,7 @@ private:
         while (true) {
             int result = avcodec_receive_frame(decoder, frame);
             if (result >= 0) return;
-            check(result == AVERROR(EAGAIN), "无法解码画面");
+            check(result == AVERROR(EAGAIN), tr("无法解码画面", "cannot decode the picture"));
             result = av_read_frame(format, packet);
             if (result < 0) {
                 avcodec_send_packet(decoder, nullptr);
@@ -95,7 +95,7 @@ static void save_jpeg(Gdiplus::Bitmap& image, const fs::path& path) {
     Gdiplus::EncoderParameters parameters{};
     parameters.Count = 1;
     parameters.Parameter[0] = {Gdiplus::EncoderQuality, 1, Gdiplus::EncoderParameterValueTypeLong, &quality};
-    check(image.Save(path.c_str(), &jpeg, &parameters) == Gdiplus::Ok, "无法保存图片");
+    check(image.Save(path.c_str(), &jpeg, &parameters) == Gdiplus::Ok, tr("无法保存图片", "cannot save the picture"));
 }
 
 VideoInfo make_thumbnail(const fs::path& path, const fs::path& jpeg) {

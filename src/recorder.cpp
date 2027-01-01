@@ -22,7 +22,7 @@ static std::string error_text(int code) {
     return text;
 }
 
-static void set_status(const std::string& text) {
+static void set_status(const Text& text) {
     std::lock_guard lock(g.mutex);
     g.record_status = text;
 }
@@ -53,21 +53,21 @@ struct Output {
         if (result >= 0) result = avformat_write_header(context, &options);
         av_dict_free(&options);
         if (result < 0) {
-            log("无法写入 " + utf8(path.filename()) + "：" + error_text(result));
+            log(tr("无法写入 ", "Cannot write ") + utf8(path.filename()) + ": " + error_text(result));
             avio_closep(&context->pb);
             avformat_free_context(context);
             context = nullptr;
             return false;
         }
-        log("正在录制 " + utf8(path.filename()));
-        set_status("正在录制 " + utf8(path.filename()));
+        log(tr("正在录制 ", "Recording ") + utf8(path.filename()));
+        set_status({"正在录制 " + utf8(path.filename()), "Recording " + utf8(path.filename())});
         return true;
     }
 
     void close() {
         if (!context) return;
         int result = av_write_trailer(context);
-        if (result < 0) log("文件收尾失败：" + error_text(result));
+        if (result < 0) log(tr("文件收尾失败：", "Could not finish the file: ") + error_text(result));
         avio_closep(&context->pb);
         avformat_free_context(context);
         context = nullptr;
@@ -96,7 +96,7 @@ static void record(AVFormatContext* input) {
     int video = av_find_best_stream(input, AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);
     int audio = av_find_best_stream(input, AVMEDIA_TYPE_AUDIO, -1, -1, nullptr, 0);
     if (video < 0) {
-        log("推流里没有视频");
+        log(tr("推流里没有视频", "The stream has no video"));
         return;
     }
     describe(input, video, audio);
@@ -136,7 +136,7 @@ static void record(AVFormatContext* input) {
         packet->pos = -1;
         int write = av_interleaved_write_frame(output.context, packet);  // 会释放 packet 的内容
         if (write < 0) {
-            log("写入失败：" + error_text(write));
+            log(tr("写入失败：", "Write failed: ") + error_text(write));
             if (write == AVERROR(ENOSPC)) break;
         }
     }
@@ -144,7 +144,7 @@ static void record(AVFormatContext* input) {
     output.close();
     // OBS 停止推流时连接断开，属于正常结束
     if (result < 0 && result != AVERROR_EOF && result != AVERROR(EIO) && result != AVERROR_EXIT)
-        log("推流中断：" + error_text(result));
+        log(tr("推流中断：", "Stream interrupted: ") + error_text(result));
 }
 
 // FFmpeg 监听时会和其他程序共用端口而不报错，所以先自己检查
@@ -182,12 +182,13 @@ void record_thread() {
             url += g.stream_key;
         }
         if (!port_free(port)) {
-            std::string error = "端口 " + std::to_string(port) + " 不能用，可能被其他程序占用，请换一个";
+            Text error{"端口 " + std::to_string(port) + " 不能用，可能被其他程序占用，请换一个",
+                       "Port " + std::to_string(port) + " is not available. Another program may be using it, choose another port"};
             set_status(error);
-            fail(error);
+            fail(tr(error));
             continue;
         }
-        set_status("等待 OBS 推流");
+        set_status({"等待 OBS 推流", "Waiting for OBS"});
         wrong_key = false;
         listening = true;
         AVFormatContext* input = avformat_alloc_context();
@@ -200,13 +201,13 @@ void record_thread() {
         if (result >= 0) {
             if (wrong_key) {
                 avformat_close_input(&input);
-                fail("推流码不对，已拒绝这次推流");
+                fail(tr("推流码不对，已拒绝这次推流", "Wrong stream key, stream rejected"));
                 continue;
             }
             if ((result = avformat_find_stream_info(input, nullptr)) >= 0) {
                 last_error.clear();
                 record(input);
-                log("推流结束");
+                log(tr("推流结束", "Stream ended"));
             }
             avformat_close_input(&input);
         }
@@ -215,6 +216,6 @@ void record_thread() {
             g.codec.clear();
             g.resolution.clear();
         }
-        if (result < 0 && !g.quit && !g.rtmp_changed) fail("无法接收推流：" + error_text(result));
+        if (result < 0 && !g.quit && !g.rtmp_changed) fail(tr("无法接收推流：", "Cannot receive the stream: ") + error_text(result));
     }
 }

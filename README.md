@@ -6,7 +6,7 @@ OBS streams to an address on your own PC. The program saves the stream as mp4 fi
 
 Download the compiled program from [Releases](../../releases/latest). Unzip it into a folder of its own. There is nothing to install. The program is not digitally signed, so Windows may show a warning the first time.
 
-The program's interface is in Chinese only. See [Monitor window](#monitor-window) for what each label means.
+The interface is in English or Chinese. It follows the Windows language by default; the button at the bottom right of the window switches it and your choice is remembered.
 
 ## Requirements
 
@@ -20,7 +20,7 @@ The program's interface is in Chinese only. See [Monitor window](#monitor-window
 2. Copy `config.example.ini` to `config.ini` (the release zip already contains `config.ini`) and fill in your `api_id` and `api_hash`, without quotes.
 3. Choose where to upload:
 
-You can also skip this and paste the link of the channel or topic into the monitor window (发布到) later. The change applies from the next file.
+You can also skip this and paste the link of the channel or topic into the monitor window (Upload to) later. The change applies from the next file.
 
 | Upload to | chat | topic |
 |---|---|---|
@@ -33,7 +33,7 @@ For example, for the topic link `https://t.me/c/1234567890/55`, use `chat = -100
 
 Your account must be a member of the channel or group and be allowed to send videos there.
 
-4. Choose the size in MB at which a new file starts. Set it in the monitor window (切分大小), where it takes effect at once, or as `split_mb` in `config.ini`:
+4. Choose the size in MB at which a new file starts. Set it in the monitor window (Split size), where it takes effect at once, or as `split_mb` in `config.ini`:
 
 | Your Telegram account | Suggested size | Telegram's limit |
 |---|---|---|
@@ -44,7 +44,7 @@ Files can only be split at a keyframe, so they end up slightly larger than this.
 
 5. If you cannot reach Telegram directly, set `proxy` to a SOCKS5 proxy such as `127.0.0.1:7897`.
 
-After changing the settings, exit the program (right-click the tray icon → 退出) and start it again.
+After changing the settings, exit the program (right-click the tray icon → Exit) and start it again.
 
 ## Set up OBS (Settings → Stream)
 
@@ -52,7 +52,7 @@ After changing the settings, exit the program (right-click the tray icon → 退
 - Server: `rtmp://127.0.0.1:1935/live`
 - Stream key: `obs`
 
-You can change the port and the stream key in the monitor window (推流端口 and 推流码), then enter the same values in OBS. The key may contain letters, digits, `-` and `_`. Changes made while streaming apply from the next stream. A stream with the wrong key is rejected.
+You can change the port and the stream key in the monitor window (Stream port and Stream key), then enter the same values in OBS. The key may contain letters, digits, `-` and `_`. The server address next to the port can be copied. Changes made while streaming apply from the next stream. A stream with the wrong key is rejected.
 
 Use an H.264 encoder with a keyframe interval of 2 seconds. The archive has exactly the quality of the stream (Settings → Output → Streaming).
 
@@ -72,21 +72,17 @@ Do not exit or let the PC sleep before uploads finish. An interrupted upload sta
 
 | Section | Label | Meaning |
 |---|---|---|
-| 录制 Recording | 编码格式 | Codecs |
-| | 分辨率 | Resolution |
-| | 帧率 | Measured frame rate |
-| | 码率 | Measured video and audio bitrate |
-| | 当前文件 | Size of the current file |
-| | 切分大小 | Size in MB at which a new file starts (editable) |
-| | 推流端口 | Port for OBS (editable); the server address for OBS is shown next to it |
-| | 推流码 | Stream key (editable) |
-| 上传 Upload | 发布到 | Where files are uploaded: paste a channel or topic link, `@username`, or `me` for Saved Messages. 打开 opens it |
-| | 文件 | File being uploaded |
-| | 进度 | Amount sent, speed and time left (剩余) |
-| | 排队 | Files waiting |
-| 日志 Log | 打开录像文件夹 / 打开日志 | Open recordings folder / open log |
+| Recording | Codec, Resolution | Format of the stream |
+| | Frame rate, Bitrate | Measured values |
+| | Current file | Size of the current file |
+| | Split size | Size in MB at which a new file starts (editable) |
+| | Stream port | Port for OBS (editable), with the server address to copy into OBS |
+| | Stream key | Stream key (editable) |
+| Upload | Upload to | Where files are uploaded: paste a channel or topic link, `@username`, or `me` for Saved Messages. Open opens it |
+| | File, Progress | File being uploaded; amount sent, speed and time left |
+| | Waiting | Files waiting |
 
-Tray menu: 打开监控窗口 open window, 打开日志 open log, 打开录像文件夹 open recordings folder, 退出 exit.
+The buttons at the bottom open the recordings folder, the log, the folder that contains `config.ini`, and this GitHub page.
 
 ## Multiple monitors: follow the mouse (optional)
 
@@ -109,7 +105,7 @@ It switches after the mouse has stayed on a monitor for about 0.2 seconds. The s
 
 | Problem | What to do |
 |---|---|
-| OBS cannot connect to the server | Start `obs-archive.exe` first and make sure it shows “等待 OBS 推流” (waiting for OBS), and check that the port and stream key in OBS match the window |
+| OBS cannot connect to the server | Start `obs-archive.exe` first and make sure it shows “Waiting for OBS”, and check that the port and stream key in OBS match the window |
 | The log shows `Chat not found` | Check `chat`, and that your account is a member of the channel or group |
 | Finished files are not uploaded | Look for errors in the log, and check whether a player has the file in `recordings` open |
 | The log says a file was skipped because it is too large | It is over the limit for your account. Split it yourself |
