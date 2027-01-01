@@ -9,6 +9,7 @@
 !/build.ps1
 !/setup-deps.ps1
 !/config.example.ini
+!/docs/
 !/licenses/
 !/src/
 !/triplets/

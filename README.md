@@ -4,6 +4,10 @@ English | [中文](README.zh-CN.md)
 
 OBS streams to an address on your own PC. The program saves the stream as mp4 files of a size you choose, without re-encoding. As soon as a file is finished, it is uploaded to Telegram together with a contact sheet (one screenshot per minute). Once the uploaded size has been checked, the local file is deleted.
 
+| Monitor window | Result in Telegram: video + contact sheet |
+|---|---|
+| <img src="docs/window.png" width="400" alt="Monitor window while uploading"> | <img src="docs/telegram.png" width="400" alt="Telegram message with the video and its contact sheet"> |
+
 Download the compiled program from [Releases](../../releases/latest). Unzip it into a folder of its own. There is nothing to install. The program is not digitally signed, so Windows may show a warning the first time.
 
 The interface is in English or Chinese. It follows the Windows language by default; the button at the bottom right of the window switches it and your choice is remembered.

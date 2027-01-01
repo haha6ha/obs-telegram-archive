@@ -4,6 +4,10 @@
 
 OBS 推流到本机地址，自动存成 mp4，按你设定的大小切分；录完一个就连同每分钟截图的拼图上传到 Telegram，核对大小一致后删除本地文件。
 
+| 监控窗口 | Telegram 里的效果：视频 + 每分钟截图的拼图 |
+|---|---|
+| <img src="docs/window.png" width="400" alt="上传中的监控窗口"> | <img src="docs/telegram.png" width="400" alt="Telegram 消息：视频和拼图"> |
+
 从 [Releases](../../releases/latest) 下载编译好的程序，解压到一个固定的文件夹即可使用，不用安装。程序没有数字签名，Windows 第一次运行时可能会提示。
 
 界面有中文和英文，默认跟随 Windows 的语言；点窗口右下角的按钮可以切换，会记住你的选择。
