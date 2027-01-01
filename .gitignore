@@ -9,7 +9,6 @@
 !/build.ps1
 !/setup-deps.ps1
 !/config.example.ini
-!/mouse_follow.lua
 !/licenses/
 !/src/
 !/triplets/

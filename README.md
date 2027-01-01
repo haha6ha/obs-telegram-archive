@@ -84,15 +84,6 @@ Do not exit or let the PC sleep before uploads finish. An interrupted upload sta
 
 The buttons at the bottom open the recordings folder, the log, the folder that contains `config.ini`, and this GitHub page.
 
-## Multiple monitors: follow the mouse (optional)
-
-`mouse_follow.lua` is an OBS script that adds a source called “鼠标跟随显示器” (display that follows the mouse): it shows whichever monitor the mouse is on.
-
-1. Install it once: OBS → Tools → Scripts → `+`, and choose `mouse_follow.lua`.
-2. In any scene, click `+` under Sources and choose “鼠标跟随显示器”.
-
-It switches after the mouse has stayed on a monitor for about 0.2 seconds. The source is as large as the canvas, and monitors with other resolutions are scaled to fit. Do not move or delete `mouse_follow.lua` afterwards.
-
 ## Please note
 
 - **Deletion is permanent**; files do not go to the Recycle Bin. Every `.mp4` in `recordings` is uploaded and deleted, so do not put other videos there.
@@ -115,7 +106,6 @@ It switches after the mouse has stayed on a monitor for about 0.2 seconds. The s
 | File | Purpose |
 |---|---|
 | `obs-archive.exe` | The program |
-| `mouse_follow.lua` | OBS script: source that follows the mouse |
 | `config.ini` | Settings |
 | `recordings\` | Recordings waiting for upload |
 | `uploaded.txt` | List of uploaded files (created automatically) |
