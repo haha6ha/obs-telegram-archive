@@ -265,6 +265,30 @@ static void show_config() {
     ShellExecuteW(nullptr, L"open", L"explorer.exe", (L"/select,\"" + config.wstring() + L"\"").c_str(), nullptr, SW_SHOWNORMAL);
 }
 
+// 退出程序。还在串流或有文件没传完时先询问
+static void request_exit() {
+    static bool asking = false;
+    if (asking) return;
+    bool streaming;
+    {
+        std::lock_guard lock(g.mutex);
+        streaming = !g.codec.empty();
+    }
+    int files = pending_count();
+    if (streaming || files) {
+        std::string text;
+        if (streaming) text += tr("串流还没停止，退出后会停止录制。\n", "The stream is still running. Exiting stops the recording.\n");
+        if (files)
+            text += format(tr("还有 %d 个文件没上传完，下次启动会从头再传。\n", "%d file(s) not uploaded yet. They will be uploaded from the beginning next time.\n"), files);
+        text += tr("\n确定要退出吗？", "\nExit anyway?");
+        asking = true;
+        int answer = MessageBoxW(window, wide(text).c_str(), window_title(), MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2 | MB_SETFOREGROUND);
+        asking = false;
+        if (answer != IDYES) return;
+    }
+    PostQuitMessage(0);
+}
+
 static void show_menu() {
     HMENU menu = CreatePopupMenu();
     AppendMenuW(menu, MF_STRING, 1, wide(tr("打开监控窗口", "Open window")).c_str());
@@ -281,7 +305,7 @@ static void show_menu() {
     if (choice == 1) PostMessageW(window, WM_SHOW, 0, 0);
     if (choice == 2) open(root / "log.txt");
     if (choice == 3) open(recordings);
-    if (choice == 4) PostQuitMessage(0);
+    if (choice == 4) request_exit();
 }
 
 // ---------- 画面。只在窗口显示时占用显卡 ----------
@@ -556,7 +580,7 @@ static void draw_monitor() {
         write_config("language", g.english ? "en" : "zh");
         SetWindowTextW(window, window_title());
     }
-    ImGui::TextColored(GRAY, "%s", tr("关闭窗口后继续在后台运行", "Keeps running in the background when this window is closed"));
+    ImGui::TextColored(GRAY, "%s", tr("关闭窗口会退出程序，想在后台运行请最小化", "Closing this window exits the program. Minimize it to keep it running"));
     ImGui::End();
 }
 
@@ -600,9 +624,8 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM w, LPARAM l)
         ShowWindow(hwnd, IsIconic(hwnd) ? SW_RESTORE : SW_SHOW);
         SetForegroundWindow(hwnd);
         return 0;
-    case WM_CLOSE:  // 关闭窗口只是收进托盘
-        ShowWindow(hwnd, SW_HIDE);
-        stop_drawing();
+    case WM_CLOSE:
+        request_exit();
         return 0;
     case WM_SIZE:
         if (device && w != SIZE_MINIMIZED) {

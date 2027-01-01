@@ -375,6 +375,8 @@ static bool is_being_written(const fs::path& path) {
 
 // 返回待上传的文件（旧的在前），跳过正在录制的那个
 static std::vector<fs::path> pending_files() {
+    static std::mutex mutex;  // 窗口和上传线程都会调用
+    std::lock_guard lock(mutex);
     std::set<std::string> done;
     std::ifstream list(root / "uploaded.txt");
     for (std::string line; std::getline(list, line);) {
@@ -395,6 +397,14 @@ static std::vector<fs::path> pending_files() {
     std::sort(files.begin(), files.end(),
               [](auto& a, auto& b) { return fs::last_write_time(a) < fs::last_write_time(b); });
     return files;
+}
+
+int pending_count() {
+    try {
+        return int(pending_files().size());
+    } catch (const std::exception&) {  // 检查时文件刚好传完被删除
+        return g.waiting;
+    }
 }
 
 void upload_thread() {

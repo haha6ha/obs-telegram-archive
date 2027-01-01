@@ -70,6 +70,7 @@ void set_split_mb(int mb);  // 限制在允许范围内，并存进 config.ini
 
 void record_thread();
 void upload_thread();
+int pending_count();  // 立刻检查还有几个文件没上传（没登录时 g.waiting 不会更新）
 
 struct VideoInfo {
     int duration = 0, width = 0, height = 0;

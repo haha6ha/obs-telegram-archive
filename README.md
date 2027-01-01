@@ -44,7 +44,7 @@ Files can only be split at a keyframe, so they end up slightly larger than this.
 
 5. If you cannot reach Telegram directly, set `proxy` to a SOCKS5 proxy such as `127.0.0.1:7897`.
 
-After changing the settings, exit the program (right-click the tray icon → Exit) and start it again.
+After changing the settings, close the program and start it again.
 
 ## Set up OBS (Settings → Stream)
 
@@ -64,7 +64,7 @@ OBS streams to one address by default, so streaming here means not streaming to 
 2. Click Start Streaming in OBS. There is no need to start recording.
 3. Each file is uploaded as soon as it is finished, even while you are still live. The video and its contact sheet (about 2560 px wide, the limit for Telegram photos) are sent as one group.
 
-Closing the window keeps the program running in the background, with a red dot icon in the system tray. Click the icon to open the window again. Right-click it for the log, the recordings folder, or to exit. Recording works before you log in to Telegram; the files are uploaded afterwards.
+Closing the window exits the program. If a stream is running or files are not uploaded yet, it asks first. To keep it running in the background, minimize the window. Click the red dot icon in the system tray to open the window again, or right-click it for the log, the recordings folder, or to exit. Recording works before you log in to Telegram; the files are uploaded afterwards.
 
 Do not exit or let the PC sleep before uploads finish. An interrupted upload starts again from the beginning the next time the program runs.
 
