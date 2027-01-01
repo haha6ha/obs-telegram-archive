@@ -82,7 +82,7 @@ Do not exit or let the PC sleep before uploads finish. An interrupted upload sta
 | | File, Progress | File being uploaded; amount sent, speed and time left |
 | | Waiting | Files waiting |
 
-The buttons at the bottom open the recordings folder, the log, the folder that contains `config.ini`, and this GitHub page.
+The buttons at the bottom open the recordings folder, the log, the folder with `config.ini` selected, and this GitHub page.
 
 ## Please note
 
@@ -97,6 +97,7 @@ The buttons at the bottom open the recordings folder, the log, the folder that c
 | Problem | What to do |
 |---|---|
 | OBS cannot connect to the server | Start `obs-archive.exe` first and make sure it shows “Waiting for OBS”, and check that the port and stream key in OBS match the window |
+| The window shows the settings of another copy | Only one copy can run at a time. Exit the running one (tray icon → Exit), then start the one you want |
 | The log shows `Chat not found` | Check `chat`, and that your account is a member of the channel or group |
 | Finished files are not uploaded | Look for errors in the log, and check whether a player has the file in `recordings` open |
 | The log says a file was skipped because it is too large | It is over the limit for your account. Split it yourself |

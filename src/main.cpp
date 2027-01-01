@@ -258,6 +258,13 @@ static void tray(DWORD action) {
 
 static void open(const fs::path& path) { ShellExecuteW(nullptr, L"open", path.c_str(), nullptr, nullptr, SW_SHOWNORMAL); }
 
+// 打开 config.ini 所在的文件夹，并选中它
+static void show_config() {
+    fs::path config = root / "config.ini";
+    if (!fs::exists(config)) return open(root);
+    ShellExecuteW(nullptr, L"open", L"explorer.exe", (L"/select,\"" + config.wstring() + L"\"").c_str(), nullptr, SW_SHOWNORMAL);
+}
+
 static void show_menu() {
     HMENU menu = CreatePopupMenu();
     AppendMenuW(menu, MF_STRING, 1, wide(tr("打开监控窗口", "Open window")).c_str());
@@ -539,7 +546,7 @@ static void draw_monitor() {
     ImGui::SameLine();
     if (ImGui::Button(tr("打开日志", "Open log"))) open(root / "log.txt");
     ImGui::SameLine();
-    if (ImGui::Button(tr("打开配置文件夹", "Open config folder"))) open(root);
+    if (ImGui::Button(tr("打开 config.ini 位置", "Show config.ini"))) show_config();
     ImGui::SameLine();
     if (ImGui::Button("GitHub")) open("https://github.com/haha6ha/obs-telegram-archive");
     const char* other = tr("English", "中文");
@@ -626,6 +633,22 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     CreateMutexW(nullptr, FALSE, APP_ID);
     if (GetLastError() == ERROR_ALREADY_EXISTS) {  // 已经有一个在运行，直接打开它的窗口
         HWND other = FindWindowW(APP_ID, nullptr);
+        // 运行中的是另一个文件夹里的程序时要说明，否则会以为打开的是这一个
+        DWORD process_id = 0, length = MAX_PATH;
+        wchar_t running[MAX_PATH]{};
+        GetWindowThreadProcessId(other, &process_id);
+        if (HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, process_id)) {
+            QueryFullProcessImageNameW(process, 0, running, &length);
+            CloseHandle(process);
+        }
+        if (running[0] && _wcsicmp(running, exe) != 0)
+            MessageBoxW(nullptr,
+                        (wide(tr("另一个文件夹里的程序正在运行，接下来打开的是它的窗口：\n\n",
+                                 "A copy in another folder is already running. Its window will open now:\n\n")) + running +
+                         wide(tr("\n\n要用这一个，请先退出正在运行的（右键任务栏右下角的红点图标 → 退出），再重新打开。",
+                                 "\n\nTo use this copy, exit the running one first (right-click the red dot icon at the right end of the taskbar → Exit), then start this one again.")))
+                            .c_str(),
+                        window_title(), MB_ICONINFORMATION);
         AllowSetForegroundWindow(ASFW_ANY);
         if (!other || !PostMessageW(other, WM_SHOW, 0, 0))
             MessageBoxW(nullptr, wide(tr("已经在后台运行了，图标在任务栏右下角。", "Already running. Its icon is at the right end of the taskbar.")).c_str(), window_title(), MB_ICONINFORMATION);
